@@ -1,0 +1,7 @@
+services:
+  web:
+    build: .
+    image: jalil-jenkins:local
+    ports:
+      - "${WEB_PORT:-8181}:80"
+    restart: unless-stopped
