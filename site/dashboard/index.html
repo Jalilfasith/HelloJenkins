@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jalil Infrastructure Monitoring</title>
+  <link rel="stylesheet" href="./dashboard.css">
+  <script src="./dashboard.js" defer></script>
+</head>
+<body>
+  <aside id="sidebar">
+    <div class="brand"><span class="brand-mark">J</span><span class="brand-text">Infra Monitor</span></div>
+    <button id="collapse" class="icon-button" type="button" aria-label="Collapse sidebar">‹</button>
+    <nav>
+      <button data-view="overview" class="active"><span>◉</span><b>Overview</b></button>
+      <button data-view="ec2"><span>EC</span><b>EC2 Information</b></button>
+      <button data-view="cpu"><span>CPU</span><b>CPU &amp; Memory</b></button>
+      <button data-view="storage"><span>ST</span><b>Storage</b></button>
+      <button data-view="docker"><span>DK</span><b>Docker</b></button>
+      <button data-view="jenkins"><span>JK</span><b>Jenkins</b></button>
+      <button data-view="pipelines"><span>CI</span><b>CI/CD Pipelines</b></button>
+      <button data-view="services"><span>SV</span><b>Running Services</b></button>
+      <button data-view="network"><span>NW</span><b>Network</b></button>
+      <button data-view="ssl"><span>SSL</span><b>SSL Certificates</b></button>
+      <button data-view="logs"><span>LG</span><b>System Logs</b></button>
+      <button data-view="alerts"><span>!</span><b>Alerts</b></button>
+    </nav>
+  </aside>
+
+  <main>
+    <header>
+      <div>
+        <p class="eyebrow">HELLOJENKINS EC2</p>
+        <h1 id="pageTitle">Overview</h1>
+      </div>
+      <div class="header-actions">
+        <span id="updated">Connecting…</span>
+        <button id="theme" class="icon-button" type="button" title="Toggle theme">◐</button>
+        <button id="refresh" type="button">↻ Refresh</button>
+        <button id="logout" type="button" class="secondary">Logout</button>
+      </div>
+    </header>
+
+    <div id="loading" class="loading">Loading live infrastructure data…</div>
+    <div id="error" class="error" hidden></div>
+    <section id="content"></section>
+  </main>
+
+  <dialog id="login">
+    <form id="loginForm" method="dialog">
+      <span class="brand-mark large">J</span>
+      <h2>Administrator sign in</h2>
+      <p>Authenticated read-only infrastructure access</p>
+      <label>Username<input name="username" autocomplete="username" required></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+      <div id="loginError" class="error" hidden></div>
+      <button type="submit">Sign in</button>
+    </form>
+  </dialog>
+</body>
+</html>

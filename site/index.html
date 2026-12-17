@@ -17,6 +17,8 @@ img{width:100%;position:absolute;inset:0}.base{clip-path:polygon(0 45%,28% 45%,2
 
 @media(max-width:700px){main{flex-direction:column;padding:36px 0 0;margin:24px auto}h1{text-align:center;font-size:clamp(35px,11vw,62px)}figure{width:min(90%,390px)}}
 @media(prefers-reduced-motion:reduce){.hand{animation:none}}
+.dashboard-link{position:fixed;right:20px;bottom:20px;background:#182f39;color:#fff;text-decoration:none;padding:13px 18px;border-radius:999px;font-weight:700;box-shadow:0 6px 18px #182f3933}
+.dashboard-link:hover{background:#00665c}
 </style>
 </head>
 <body>
@@ -24,5 +26,6 @@ img{width:100%;position:absolute;inset:0}.base{clip-path:polygon(0 45%,28% 45%,2
 <h1>Hi, I’m Jalil!<br>I’m learning<br><strong>Jenkins.</strong></h1>
 <figure><img class="base" src="jalil.png" alt="Jalil waving hello"><img class="hand" src="jalil.png" alt=""></figure>
 </main>
+<a class="dashboard-link" href="/dashboard/">Open Monitoring Dashboard</a>
 </body>
 </html>

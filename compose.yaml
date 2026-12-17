@@ -2,6 +2,7 @@ services:
   web:
     build: .
     image: jalil-jenkins:local
+    container_name: hellojenkins-web
     ports:
       - "${WEB_PORT:-8181}:80"
     restart: unless-stopped
