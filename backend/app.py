@@ -1,9 +1,6 @@
-import hashlib
-import hmac
 import json
 import os
 import platform
-import base64
 import shutil
 import socket
 import sqlite3
@@ -16,15 +13,11 @@ from typing import Any
 
 import httpx
 import psutil
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 
 BIND_HOST = os.getenv("DASHBOARD_BIND_HOST", "127.0.0.1")
 JENKINS_URL = os.getenv("JENKINS_URL", "http://127.0.0.1:8080/jenkins/").rstrip("/") + "/"
-ADMIN_USER = os.getenv("DASHBOARD_ADMIN_USER", "admin")
-ADMIN_PASSWORD = os.getenv("DASHBOARD_ADMIN_PASSWORD", "")
-SESSION_SECRET = os.getenv("DASHBOARD_SESSION_SECRET", "")
 SSL_CERT_PATH = os.getenv("SSL_CERT_PATH", "")
 DATA_DIR = Path(os.getenv("DASHBOARD_DATA_DIR", "/var/lib/hellojenkins-dashboard"))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -39,8 +32,6 @@ app.add_middleware(
     allow_headers=["Content-Type"],
 )
 
-sessions: dict[str, float] = {}
-session_lock = threading.Lock()
 cache: dict[str, tuple[float, Any]] = {}
 cache_lock = threading.Lock()
 
@@ -60,30 +51,6 @@ def cached(key: str, ttl: float, fn):
     return value
 
 
-def password_ok(candidate: str) -> bool:
-    password_hash = os.getenv("DASHBOARD_ADMIN_PASSWORD_HASH", "")
-    if password_hash:
-        try:
-            scheme, salt, digest = password_hash.split("$", 2)
-            if scheme != "pbkdf2_sha256":
-                return False
-            candidate_digest = hashlib.pbkdf2_hmac("sha256", candidate.encode(), base64.b64decode(salt), 200_000)
-            return hmac.compare_digest(candidate_digest.hex(), digest)
-        except (ValueError, TypeError):
-            return False
-    if not ADMIN_PASSWORD:
-        return False
-    return hmac.compare_digest(candidate, ADMIN_PASSWORD)
-
-
-def require_admin(request: Request) -> None:
-    session = request.cookies.get("dashboard_session", "")
-    with session_lock:
-        expires = sessions.get(session)
-    if not session or not expires or expires < time.time():
-        raise HTTPException(status_code=401, detail="Authentication required")
-
-
 def init_db() -> None:
     with sqlite3.connect(DB_PATH) as db:
         db.execute("CREATE TABLE IF NOT EXISTS metrics (id INTEGER PRIMARY KEY, captured_at TEXT, cpu REAL, memory REAL, disk REAL)")
@@ -91,42 +58,6 @@ def init_db() -> None:
 
 
 init_db()
-
-
-@app.post("/api/monitoring/login")
-async def login(payload: dict[str, str], response: Response):
-    if payload.get("username") != ADMIN_USER or not password_ok(payload.get("password", "")):
-        raise HTTPException(status_code=401, detail="Invalid credentials")
-    token = hashlib.sha256((SESSION_SECRET + os.urandom(32).hex()).encode()).hexdigest()
-    with session_lock:
-        sessions[token] = time.time() + 8 * 60 * 60
-    response.set_cookie(
-        "dashboard_session",
-        token,
-        httponly=True,
-        secure=True,
-        samesite="strict",
-        max_age=8 * 60 * 60,
-    )
-    return {"authenticated": True}
-
-
-@app.post("/api/monitoring/logout")
-async def logout(request: Request, response: Response):
-    token = request.cookies.get("dashboard_session", "")
-    with session_lock:
-        sessions.pop(token, None)
-    response.delete_cookie("dashboard_session")
-    return {"authenticated": False}
-
-
-@app.get("/api/monitoring/auth")
-async def auth(request: Request):
-    try:
-        require_admin(request)
-        return {"authenticated": True}
-    except HTTPException:
-        return JSONResponse({"authenticated": False}, status_code=401)
 
 
 def imds() -> dict[str, str]:
@@ -157,8 +88,7 @@ def imds() -> dict[str, str]:
 
 
 @app.get("/api/monitoring/ec2")
-async def ec2(request: Request):
-    require_admin(request)
+async def ec2():
     meta = cached("imds", 300, imds)
     boot = datetime.fromtimestamp(psutil.boot_time(), timezone.utc)
     return {
@@ -177,8 +107,7 @@ async def ec2(request: Request):
 
 
 @app.get("/api/monitoring/cpu")
-async def cpu(request: Request):
-    require_admin(request)
+async def cpu():
     util = psutil.cpu_percent(interval=0.5)
     cores = psutil.cpu_percent(interval=None, percpu=True)
     procs = []
@@ -199,8 +128,7 @@ async def cpu(request: Request):
 
 
 @app.get("/api/monitoring/memory")
-async def memory(request: Request):
-    require_admin(request)
+async def memory():
     vm = psutil.virtual_memory()
     swap = psutil.swap_memory()
     procs = []
@@ -233,8 +161,7 @@ def directory_size(path: str) -> int:
 
 
 @app.get("/api/monitoring/storage")
-async def storage(request: Request):
-    require_admin(request)
+async def storage():
     disk = psutil.disk_usage("/")
     tmp = psutil.disk_usage("/tmp")
     var = psutil.disk_usage("/var")
@@ -296,8 +223,7 @@ def run_allowlisted(args: list[str], timeout: float = 8.0) -> tuple[bool, str]:
 
 
 @app.get("/api/monitoring/docker")
-async def docker(request: Request):
-    require_admin(request)
+async def docker():
     ok, version = run_allowlisted(["docker", "version", "--format", "{{json .}}"])
     ps_ok, ps_output = run_allowlisted(["docker", "ps", "-a", "--format", "{{.Names}}|{{.ID}}|{{.Image}}|{{.Status}}|{{.Ports}}"])
     containers = []
@@ -333,8 +259,7 @@ async def docker(request: Request):
 
 
 @app.get("/api/monitoring/containers")
-async def containers(request: Request):
-    require_admin(request)
+async def containers():
     ok, output = run_allowlisted(["docker", "stats", "--no-stream", "--format", "{{json .}}"])
     rows = []
     if ok:
@@ -366,8 +291,7 @@ def jenkins_get(path: str) -> tuple[Any, str | None]:
 
 
 @app.get("/api/monitoring/jenkins")
-async def jenkins(request: Request):
-    require_admin(request)
+async def jenkins():
     service_ok = subprocess.run(["systemctl", "is-active", "jenkins"], capture_output=True, text=True).stdout.strip() == "active"
     data, error = jenkins_get("api/json")
     if data is None:
@@ -403,8 +327,7 @@ async def jenkins(request: Request):
 
 
 @app.get("/api/monitoring/pipelines")
-async def pipelines(request: Request):
-    require_admin(request)
+async def pipelines():
     data, error = jenkins_get("api/json?tree=jobs[name,url,color]")
     if data is None:
         return {"timestamp": now_iso(), "pipelines": [], "available": False, "reason": error}
@@ -430,8 +353,7 @@ async def pipelines(request: Request):
 
 
 @app.get("/api/monitoring/services")
-async def services(request: Request):
-    require_admin(request)
+async def services():
     names = ["jenkins", "docker", "containerd", "nginx", "ssh", "certbot.timer", "hellojenkins-dashboard"]
     rows = []
     for name in names:
@@ -451,8 +373,7 @@ async def services(request: Request):
 
 
 @app.get("/api/monitoring/network")
-async def network(request: Request):
-    require_admin(request)
+async def network():
     counters = psutil.net_io_counters(pernic=True)
     interfaces = [{"interface": name, "bytes_sent": value.bytes_sent, "bytes_recv": value.bytes_recv} for name, value in counters.items()]
     endpoints = []
@@ -479,8 +400,7 @@ async def network(request: Request):
 
 
 @app.get("/api/monitoring/ssl")
-async def ssl(request: Request):
-    require_admin(request)
+async def ssl():
     if not SSL_CERT_PATH or not Path(SSL_CERT_PATH).exists():
         return {"timestamp": now_iso(), "status": "Unavailable", "reason": "Configured certificate not found"}
     r = subprocess.run(["openssl", "x509", "-in", SSL_CERT_PATH, "-noout", "-issuer", "-subject", "-dates"], capture_output=True, text=True)
@@ -509,8 +429,7 @@ def ssl_https_available() -> bool:
 
 
 @app.get("/api/monitoring/alerts")
-async def alerts(request: Request):
-    require_admin(request)
+async def alerts():
     result = []
     cpu_value = psutil.cpu_percent(interval=0.2)
     mem = psutil.virtual_memory()
@@ -532,8 +451,7 @@ async def alerts(request: Request):
 
 
 @app.get("/api/monitoring/history")
-async def history(request: Request):
-    require_admin(request)
+async def history():
     cpu_value = psutil.cpu_percent(interval=0.2)
     mem = psutil.virtual_memory().percent
     disk = psutil.disk_usage("/").percent
@@ -545,8 +463,7 @@ async def history(request: Request):
 
 
 @app.get("/api/monitoring/overview")
-async def overview(request: Request):
-    require_admin(request)
+async def overview():
     cpu_value = psutil.cpu_percent(interval=0.2)
     mem = psutil.virtual_memory()
     disk = psutil.disk_usage("/")

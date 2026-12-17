@@ -9,23 +9,10 @@ const esc=(v)=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":
 const utilClass=(v)=>v>85?"red":v>=70?"orange":"";
 
 async function api(path){
-  const r=await fetch(`${API}/api/monitoring/${path}`,{credentials:"same-origin"});
-  if(r.status===401){openLogin();throw new Error("Authentication required");}
+  const r=await fetch(`${API}/api/monitoring/${path}`);
   if(!r.ok)throw new Error(`API request failed (${r.status})`);
   return r.json();
 }
-async function checkAuth(){
-  try{await fetch(`${API}/api/monitoring/auth`,{credentials:"same-origin"}).then(r=>{if(!r.ok)throw 0});return true}catch{return false}
-}
-function openLogin(){const d=$("#login");if(!d.open)d.showModal()}
-
-$("#loginForm").addEventListener("submit",async(e)=>{
-  e.preventDefault();
-  const fd=new FormData(e.target), body={username:fd.get("username"),password:fd.get("password")};
-  const r=await fetch(`${API}/api/monitoring/login`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),credentials:"same-origin"});
-  if(r.ok){$("#login").close();loadView()}else{$("#loginError").hidden=false;$("#loginError").textContent="Invalid administrator credentials"}
-});
-$("#logout").onclick=async()=>{await fetch(`${API}/api/monitoring/logout`,{method:"POST",credentials:"same-origin"});openLogin()};
 $("#refresh").onclick=()=>loadView();
 $("#collapse").onclick=()=>{$("#sidebar").classList.toggle("collapsed")};
 $("#theme").onclick=()=>{const n=document.documentElement.dataset.theme==="light"?"":"light";document.documentElement.dataset.theme=n;localStorage.setItem("dashboard-theme",n)};
@@ -39,7 +26,6 @@ function circle(value,label){return `<div class="circle" style="--value:${Math.m
 function unavailable(reason="Unavailable"){return `<div class="empty">${esc(reason)}</div>`}
 
 async function loadView(){
-  const authenticated=await checkAuth();if(!authenticated){openLogin();return}
   $("#loading").hidden=false;$("#error").hidden=true;
   try{
     if(currentView==="overview")await renderOverview();

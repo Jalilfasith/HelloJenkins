@@ -1,6 +1,8 @@
 # HelloJenkins EC2 Monitoring Dashboard
 
-This project keeps the existing Jalil homepage, Docker Compose deployment, Jenkins route, and port 8181 unchanged. It adds a protected `/dashboard/` UI and a localhost-only FastAPI monitoring API on port 9000.
+This project keeps the existing Jalil homepage, Docker Compose deployment, Jenkins route, and port 8181 unchanged. It adds a public `/dashboard/` UI and a localhost-only FastAPI monitoring API on port 9000.
+
+**Security warning:** Dashboard login has been removed by request. Anyone who can reach `/dashboard/` can view infrastructure metrics and read-only service details. Restrict access at the network or Nginx layer if this endpoint should not be public.
 
 ## Architecture
 
@@ -30,16 +32,15 @@ sudo python3 -m venv /opt/hellojenkins-dashboard/venv
 sudo /opt/hellojenkins-dashboard/venv/bin/pip install -r /opt/hellojenkins-dashboard/backend/requirements.txt
 ```
 
-3. Environment file create panni strong password and random secret set pannunga:
+3. Optional configuration-kku environment file create pannunga:
 
 ```bash
 sudo cp /opt/hellojenkins-dashboard/.env.example /opt/hellojenkins-dashboard/.env
 sudo chmod 600 /opt/hellojenkins-dashboard/.env
 sudoedit /opt/hellojenkins-dashboard/.env
-openssl rand -hex 32
 ```
 
-Use the second command output for `DASHBOARD_SESSION_SECRET`. Set `DASHBOARD_ADMIN_PASSWORD` to a strong unique password. Jenkins integration-ku Jenkins read-only user/API token set pannunga.
+Dashboard user/password settings thevai illai. Jenkins integration-ku read-only Jenkins user/API token and correct SSL certificate path configure pannunga. Keep backend-only tokens inside `.env`; frontend-la add panna vendam.
 
 4. Systemd unit install panni start pannunga:
 
@@ -113,7 +114,7 @@ Private keys are never read or returned.
 
 ```bash
 sudo systemctl is-active hellojenkins-dashboard nginx docker jenkins
-curl -fsS http://127.0.0.1:9000/api/monitoring/auth
+curl -fsS http://127.0.0.1:9000/api/monitoring/overview
 curl -fsS http://127.0.0.1:8181/
 curl -fsS http://127.0.0.1:8181/dashboard/
 curl -I http://127.0.0.1:8080/jenkins/
@@ -132,7 +133,7 @@ curl -I https://52.62.136.42/
 
 ## Troubleshooting
 
-- **401 login loop:** Check `.env` password and verify `/dashboard/api/` is proxied to port 9000. Browser cookies require HTTPS in production.
+- **Dashboard data unavailable:** Verify `/dashboard/api/` is proxied to port 9000 and the backend service is active.
 - **Jenkins unavailable:** Test `curl http://127.0.0.1:8080/jenkins/api/json`; verify the read-only user and token.
 - **Docker unavailable:** Review docker group membership and `sudo -u hellojenkins-monitor docker ps`.
 - **EC2 metadata unavailable:** Verify IMDSv1/IMDSv2 access from the instance. Metadata failures are shown as unavailable rather than guessed.
